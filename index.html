@@ -227,6 +227,30 @@
       border-color: #e2e8f0 !important;
     }
 
+
+    /* Loading fijo: no depende del modo claro/oscuro ni de clases Tailwind sobrescritas */
+    #loading-overlay {
+      background: rgba(15, 23, 42, .62) !important;
+    }
+
+    #loading-overlay .loading-box {
+      background: #0f172a !important;
+      color: #ffffff !important;
+      border-color: rgba(255,255,255,.12) !important;
+      min-width: 280px;
+    }
+
+    #loading-overlay #loading-text {
+      color: #ffffff !important;
+    }
+
+    #loading-overlay .spinner {
+      border-color: rgba(255,255,255,.35) !important;
+      border-top-color: #ffffff !important;
+    }
+
+    .force-white { color: #ffffff !important; }
+
   </style>
 </head>
 
@@ -255,7 +279,7 @@
         <div class="flex items-center gap-3">
           <div class="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 shadow-lg shadow-blue-500/20">
             <div class="absolute inset-0 rounded-2xl bg-white/15"></div>
-            <svg class="relative h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="relative h-7 w-7 force-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6.5A2.5 2.5 0 016.5 4h11A2.5 2.5 0 0120 6.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 17.5v-11z"></path>
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8 8h8M8 12h5M8 16h3"></path>
             </svg>
@@ -279,7 +303,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="openTaskModal()"
             class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-slate-950">
-            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="h-4 w-4 force-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M12 4v16m8-8H4"></path>
             </svg>
             Nueva tarea
@@ -602,8 +626,8 @@
   </div>
 
   <!-- Loading global -->
-  <div id="loading-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/65 backdrop-blur-sm">
-    <div class="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-900 px-5 py-4 text-white shadow-2xl">
+  <div id="loading-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center backdrop-blur-sm">
+    <div class="loading-box flex items-center gap-3 rounded-2xl border px-5 py-4 shadow-2xl">
       <span class="spinner"></span>
       <span id="loading-text" class="text-sm font-bold">Procesando...</span>
     </div>
@@ -782,17 +806,26 @@
     function subscribeTasks() {
       showLoading("Cargando tareas desde Firebase...");
 
+      const loadingTimeout = setTimeout(function () {
+        if (!firstSnapshotLoaded) {
+          hideLoading();
+          showConnectionAlert("La conexión con Firebase está tardando. Revisa internet, reglas de Firestore o recarga la página.");
+        }
+      }, 12000);
+
       unsubscribeTasks = tasksRef
         .orderBy("createdAt", "desc")
         .onSnapshot(function (snapshot) {
           tasks = snapshot.docs.map(normalizeTask);
 
+          clearTimeout(loadingTimeout);
           firstSnapshotLoaded = true;
           hideLoading();
           showConnectionAlert("");
           render();
         }, function (error) {
           console.error("Error leyendo Firebase:", error);
+          clearTimeout(loadingTimeout);
           hideLoading();
 
           let msg = "No se pudieron cargar las tareas desde Firebase.";
@@ -1417,6 +1450,7 @@
     });
 
     function init() {
+      setTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light", false);
       subscribeTasks();
       render();
     }
