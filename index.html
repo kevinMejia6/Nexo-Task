@@ -489,6 +489,15 @@
     </div>
   </main>
 
+  <!-- Footer -->
+  <footer class="border-t border-slate-200 bg-white/90 px-4 py-5 text-center text-sm font-semibold text-slate-500 shadow-sm backdrop-blur transition-colors dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-400">
+    <p>
+      Desarrollado por
+      <span class="font-extrabold text-blue-600 dark:text-blue-400">Kevin Eduardo</span>
+      © <span id="current-year"></span>
+    </p>
+  </footer>
+
   <!-- Modal crear / editar -->
   <div id="task-modal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true" role="dialog">
     <div class="modal-backdrop fixed inset-0 bg-slate-950/70 backdrop-blur-sm" onclick="closeTaskModal()"></div>
@@ -1449,8 +1458,16 @@
       if (unsubscribeTasks) unsubscribeTasks();
     });
 
+    function setCurrentYear() {
+      const yearElement = document.getElementById("current-year");
+      if (yearElement) {
+        yearElement.textContent = new Date().getFullYear();
+      }
+    }
+
     function init() {
       setTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light", false);
+      setCurrentYear();
       subscribeTasks();
       render();
     }
