@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexoTask Firebase | Kanban Profesional</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script>
+    window.tailwind = window.tailwind || {};
+    window.tailwind.config = { darkMode: "class" };
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Firebase SDK Compat -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-app-compat.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.23.0/firebase-firestore-compat.min.js"></script>
+
+  <style>
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+    .dark ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes scaleIn {
+      from { opacity: 0; transform: scale(0.96); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes toastIn {
+      from { transform: translateX(120%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes toastOut {
+      from { transform: translateX(0); opacity: 1; }
+      to { transform: translateX(120%); opacity: 0; }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.6; }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .task-card { animation: slideIn 0.25s ease-out; }
+    .modal-backdrop { animation: fadeIn 0.2s ease-out; }
+    .modal-content { animation: scaleIn 0.2s ease-out; }
+    .toast-in { animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+    .toast-out { animation: toastOut 0.3s ease-in forwards; }
+
+    .task-card[draggable="true"] { cursor: grab; }
+    .task-card[draggable="true"]:active { cursor: grabbing; }
+    .task-card.dragging { opacity: 0.45; transform: scale(0.97) rotate(1deg); }
+
+    .kanban-dropzone.drag-over {
+      background-color: rgba(20, 184, 166, 0.10) !important;
+      border-color: #14b8a6 !important;
+    }
+
+    .overdue-dot {
+      width: 8px;
+      height: 8px;
+      background: #ef4444;
+      border-radius: 999px;
+      display: inline-block;
+      animation: pulseDot 1.5s infinite;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 3px solid rgba(255,255,255,0.35);
+      border-top-color: white;
+      border-radius: 999px;
+      animation: spin 0.8s linear infinite;
+    }
+
+    main, section, .kanban-column, .kanban-dropzone { min-width: 0; }
+    .kanban-dropzone { overflow-wrap: anywhere; }
+
+
+    /* MODO OSCURO/CLARO FORZADO
+       Se evita depender de variantes dark: del CDN para que el botón funcione aunque Windows/navegador esté en modo oscuro. */
+    html:not(.dark) { color-scheme: light; }
+    html.dark { color-scheme: dark; }
+
+    html:not(.dark) body {
+      background: #f8fafc !important;
+      color: #0f172a !important;
+    }
+
+    html.dark body {
+      background: radial-gradient(circle at top left, rgba(20,184,166,.12), transparent 30%),
+                  radial-gradient(circle at top right, rgba(59,130,246,.10), transparent 28%),
+                  #020617 !important;
+      color: #f8fafc !important;
+    }
+
+    html.dark header {
+      background: rgba(2, 6, 23, .88) !important;
+      border-color: rgba(255,255,255,.10) !important;
+    }
+
+    html:not(.dark) header {
+      background: rgba(255,255,255,.90) !important;
+      border-color: rgba(226,232,240,.90) !important;
+    }
+
+    html.dark #metrics > div,
+    html.dark main > section:not(#metrics),
+    html.dark .modal-content,
+    html.dark .task-card {
+      background: rgba(15, 23, 42, .88) !important;
+      border-color: rgba(255,255,255,.10) !important;
+      color: #f8fafc !important;
+    }
+
+    html:not(.dark) #metrics > div,
+    html:not(.dark) main > section:not(#metrics),
+    html:not(.dark) .modal-content,
+    html:not(.dark) .task-card {
+      background: rgba(255,255,255,.95) !important;
+      border-color: #e2e8f0 !important;
+      color: #0f172a !important;
+    }
+
+    html.dark .kanban-dropzone {
+      background: rgba(15, 23, 42, .65) !important;
+      border-color: rgba(148,163,184,.25) !important;
+    }
+
+    html:not(.dark) .kanban-dropzone {
+      background: rgba(241,245,249,.75) !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    html.dark input,
+    html.dark select,
+    html.dark textarea {
+      background: #020617 !important;
+      color: #f8fafc !important;
+      border-color: rgba(255,255,255,.12) !important;
+    }
+
+    html:not(.dark) input,
+    html:not(.dark) select,
+    html:not(.dark) textarea {
+      background: #f8fafc !important;
+      color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    html.dark .text-slate-900,
+    html.dark .text-slate-800,
+    html.dark .text-slate-700,
+    html.dark .text-slate-600 {
+      color: #e5e7eb !important;
+    }
+
+    html.dark .text-slate-500,
+    html.dark .text-slate-400,
+    html.dark .text-slate-300 {
+      color: #94a3b8 !important;
+    }
+
+    html:not(.dark) .text-slate-100,
+    html:not(.dark) .text-slate-200 {
+      color: inherit;
+    }
+
+    html:not(.dark) .text-white {
+      color: #ffffff !important;
+    }
+
+    html.dark .bg-white,
+    html.dark .bg-white\/90,
+    html.dark .bg-white\/95,
+    html.dark .bg-slate-50,
+    html.dark .bg-slate-100 {
+      background-color: rgba(15,23,42,.88) !important;
+    }
+
+    html:not(.dark) .bg-slate-900,
+    html:not(.dark) .bg-slate-950,
+    html:not(.dark) .bg-slate-800 {
+      background-color: #ffffff !important;
+    }
+
+    html.dark .border-slate-100,
+    html.dark .border-slate-200,
+    html.dark .border-slate-300 {
+      border-color: rgba(255,255,255,.10) !important;
+    }
+
+    html:not(.dark) .border-white\/10 {
+      border-color: #e2e8f0 !important;
+    }
+
+  </style>
+</head>
+
+<body class="min-h-screen bg-slate-50 text-slate-900 transition-colors duration-300">
+  <script>
+    const THEME_KEY = "taskflow_theme_v2";
+    const savedTheme = localStorage.getItem(THEME_KEY);
+
+    if (savedTheme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem(THEME_KEY, "light");
+    }
+  </script>
+
+  <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div class="absolute -top-28 -left-20 h-72 w-72 rounded-full bg-blue-300/20 blur-3xl"></div>
+    <div class="absolute top-20 right-0 h-80 w-80 rounded-full bg-slate-300/20 blur-3xl"></div>
+    <div class="absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-cyan-300/20 blur-3xl"></div>
+  </div>
+
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 shadow-sm backdrop-blur-xl transition-colors">
+    <div class="mx-auto max-w-[1600px] px-4 py-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div class="flex items-center gap-3">
+          <div class="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 shadow-lg shadow-blue-500/20">
+            <div class="absolute inset-0 rounded-2xl bg-white/15"></div>
+            <svg class="relative h-7 w-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 6.5A2.5 2.5 0 016.5 4h11A2.5 2.5 0 0120 6.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 17.5v-11z"></path>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M8 8h8M8 12h5M8 16h3"></path>
+            </svg>
+          </div>
+
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-extrabold tracking-tight text-blue-700 dark:text-blue-400">
+                NexoTask
+              </h1>
+              <span class="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-700">
+                Firebase
+              </span>
+            </div>
+            <p class="hidden text-xs font-medium text-slate-500 sm:block">
+              Organiza tareas y proyectos con Firebase
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="openTaskModal()"
+            class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/20 transition-all hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-slate-950">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M12 4v16m8-8H4"></path>
+            </svg>
+            Nueva tarea
+          </button>
+
+          <button onclick="exportCSV()" title="Exportar a CSV"
+            class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50">
+            CSV
+          </button>
+
+          <button onclick="exportExcel()" title="Exportar a Excel"
+            class="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition-all hover:bg-emerald-100">
+            Excel
+          </button>
+
+          <button onclick="toggleTheme()" id="theme-toggle" title="Cambiar modo"
+            class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition-all hover:bg-slate-50">
+            <svg id="icon-sun" class="hidden h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+            </svg>
+            <svg id="icon-moon" class="block h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+    <section id="connection-alert" class="mb-5 hidden rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"></section>
+
+    <section id="metrics" class="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6"></section>
+
+    <section class="mb-6 rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm backdrop-blur transition-colors">
+      <div class="mb-3 flex items-center gap-2">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>
+          </svg>
+        </div>
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">Filtros y búsqueda</h2>
+          <p class="text-xs text-slate-500">Filtra sin afectar los datos guardados en Firebase.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+        <div class="lg:col-span-2">
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Buscar</label>
+          <div class="relative">
+            <svg class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+            <input type="text" id="search-input" oninput="applyFilters()"
+              placeholder="Buscar por título, descripción o responsable..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-blue-500" />
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Estado</label>
+          <select id="filter-status" onchange="applyFilters()"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500">
+            <option value="">Todos los estados</option>
+            <option value="pendiente">Pendientes</option>
+            <option value="desarrollo">En desarrollo</option>
+            <option value="revision">En revisión</option>
+            <option value="finalizada">Finalizadas</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Prioridad</label>
+          <select id="filter-priority" onchange="applyFilters()"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500">
+            <option value="">Todas</option>
+            <option value="alta">Alta</option>
+            <option value="media">Media</option>
+            <option value="baja">Baja</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Responsable</label>
+          <select id="filter-responsible" onchange="applyFilters()"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500">
+            <option value="">Todos</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+        <div class="lg:col-span-2">
+          <label class="mb-1 block text-xs font-semibold text-slate-600">Fecha límite antes de</label>
+          <input type="date" id="filter-dueDate" onchange="applyFilters()"
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div class="flex flex-wrap items-end justify-between gap-2 lg:col-span-3">
+          <div class="flex items-center gap-2 text-sm text-slate-600">
+            <span class="rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-blue-700">
+              <span id="filtered-count">0</span> mostradas
+            </span>
+            <span>de</span>
+            <span class="rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-700">
+              <span id="total-count">0</span> totales
+            </span>
+          </div>
+
+          <button onclick="clearFilters()"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100 hover:text-blue-700">
+            Limpiar filtros
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div class="kanban-column flex flex-col" data-status="pendiente">
+          <div class="mb-3 flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-slate-400"></span>
+              <h3 class="font-bold text-slate-700">Pendientes</h3>
+              <span id="count-pendiente" class="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-700">0</span>
+            </div>
+          </div>
+          <div class="kanban-dropzone min-h-[500px] flex-1 space-y-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-100/60 p-3 transition-colors"
+            data-status="pendiente" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)"></div>
+        </div>
+
+        <div class="kanban-column flex flex-col" data-status="desarrollo">
+          <div class="mb-3 flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-sky-500"></span>
+              <h3 class="font-bold text-slate-700">En desarrollo</h3>
+              <span id="count-desarrollo" class="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-700">0</span>
+            </div>
+          </div>
+          <div class="kanban-dropzone min-h-[500px] flex-1 space-y-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-100/60 p-3 transition-colors"
+            data-status="desarrollo" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)"></div>
+        </div>
+
+        <div class="kanban-column flex flex-col" data-status="revision">
+          <div class="mb-3 flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-violet-500"></span>
+              <h3 class="font-bold text-slate-700">En revisión</h3>
+              <span id="count-revision" class="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">0</span>
+            </div>
+          </div>
+          <div class="kanban-dropzone min-h-[500px] flex-1 space-y-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-100/60 p-3 transition-colors"
+            data-status="revision" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)"></div>
+        </div>
+
+        <div class="kanban-column flex flex-col" data-status="finalizada">
+          <div class="mb-3 flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+              <h3 class="font-bold text-slate-700">Finalizadas</h3>
+              <span id="count-finalizada" class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">0</span>
+            </div>
+          </div>
+          <div class="kanban-dropzone min-h-[500px] flex-1 space-y-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-100/60 p-3 transition-colors"
+            data-status="finalizada" ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="empty-state" class="hidden py-16 text-center">
+      <div class="mb-4 inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-slate-100 text-slate-400">
+        <svg class="h-10 w-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
+        </svg>
+      </div>
+      <h3 class="mb-1 text-lg font-bold text-slate-700">No hay tareas todavía</h3>
+      <p class="mb-5 text-sm text-slate-500">Crea tu primera tarea y se guardará directamente en Firebase.</p>
+      <button onclick="openTaskModal()"
+        class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/20 transition hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+        Crear primera tarea
+      </button>
+    </div>
+  </main>
+
+  <!-- Modal crear / editar -->
+  <div id="task-modal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true" role="dialog">
+    <div class="modal-backdrop fixed inset-0 bg-slate-950/70 backdrop-blur-sm" onclick="closeTaskModal()"></div>
+    <div class="flex min-h-full items-center justify-center p-4">
+      <div class="modal-content relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl">
+        <div class="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white/95 p-5 backdrop-blur">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 shadow-md shadow-blue-500/20">
+              <svg class="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"></path>
+              </svg>
+            </div>
+            <h2 id="modal-title" class="text-lg font-extrabold text-slate-900">Nueva tarea</h2>
+          </div>
+
+          <button onclick="closeTaskModal()" class="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <form id="task-form" onsubmit="saveTask(event)" class="space-y-4 p-5" novalidate>
+          <input type="hidden" id="task-id" />
+
+          <div>
+            <label class="mb-1 block text-sm font-bold text-slate-700">
+              Título <span class="text-rose-500">*</span>
+            </label>
+            <input type="text" id="task-title" required maxlength="100"
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500"
+              placeholder="Ej: Implementar conexión con Firebase" />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-sm font-bold text-slate-700">Descripción</label>
+            <textarea id="task-description" rows="3" maxlength="500"
+              class="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500"
+              placeholder="Describe los detalles de la tarea..."></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-sm font-bold text-slate-700">
+                Responsable <span class="text-rose-500">*</span>
+              </label>
+              <input type="text" id="task-responsible" required maxlength="50" list="responsible-list"
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500"
+                placeholder="Nombre del responsable" />
+              <datalist id="responsible-list"></datalist>
+            </div>
+
+            <div>
+              <label class="mb-1 block text-sm font-bold text-slate-700">
+                Prioridad <span class="text-rose-500">*</span>
+              </label>
+              <select id="task-priority" required
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500">
+                <option value="baja">Baja</option>
+                <option value="media" selected>Media</option>
+                <option value="alta">Alta</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label class="mb-1 block text-sm font-bold text-slate-700">
+                Estado <span class="text-rose-500">*</span>
+              </label>
+              <select id="task-status" required
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500">
+                <option value="pendiente">Pendiente</option>
+                <option value="desarrollo">En desarrollo</option>
+                <option value="revision">En revisión</option>
+                <option value="finalizada">Finalizada</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="mb-1 block text-sm font-bold text-slate-700">
+                Fecha límite <span class="text-rose-500">*</span>
+              </label>
+              <input type="date" id="task-dueDate" required
+                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-3 border-t border-slate-200 pt-4">
+            <button type="button" onclick="closeTaskModal()"
+              class="rounded-xl px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100">
+              Cancelar
+            </button>
+            <button id="save-button" type="submit"
+              class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm shadow-blue-500/20 transition hover:bg-blue-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-70">
+              <span id="save-button-text">Guardar tarea</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal eliminar -->
+  <div id="delete-modal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-modal="true" role="dialog">
+    <div class="modal-backdrop fixed inset-0 bg-slate-950/70 backdrop-blur-sm" onclick="closeDeleteModal()"></div>
+    <div class="flex min-h-full items-center justify-center p-4">
+      <div class="modal-content relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+        <div class="flex items-start gap-4">
+          <div class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-2xl bg-rose-100 text-rose-600">
+            <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"></path>
+            </svg>
+          </div>
+          <div class="flex-1">
+            <h3 class="mb-1 text-lg font-extrabold text-slate-900">Eliminar tarea</h3>
+            <p class="text-sm text-slate-600">
+              Esta tarea se eliminará también de Firebase. Esta acción no se puede deshacer.
+            </p>
+          </div>
+        </div>
+
+        <div class="mt-6 flex items-center justify-end gap-3">
+          <button onclick="closeDeleteModal()"
+            class="rounded-xl px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100">
+            Cancelar
+          </button>
+          <button onclick="confirmDelete()"
+            class="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-rose-500/20 transition hover:bg-rose-700">
+            Sí, eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading global -->
+  <div id="loading-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/65 backdrop-blur-sm">
+    <div class="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-900 px-5 py-4 text-white shadow-2xl">
+      <span class="spinner"></span>
+      <span id="loading-text" class="text-sm font-bold">Procesando...</span>
+    </div>
+  </div>
+
+  <div id="toast-container" class="pointer-events-none fixed right-4 top-20 z-[80] flex max-w-sm flex-col gap-2"></div>
+
+  <script>
+    /**************************************************************
+     * CONFIGURACIÓN DE FIREBASE
+     * Usa tu configuración del proyecto Firebase.
+     * Esta colección se crea automáticamente en Firestore:
+     * tareas_kanban
+     **************************************************************/
+    const firebaseConfig = {
+      apiKey: "AIzaSyD2uZrkW6kibAEFRYYsd0VVGZpNdf2R1Ok",
+      authDomain: "reservas-6c626.firebaseapp.com",
+      projectId: "reservas-6c626",
+      storageBucket: "reservas-6c626.firebasestorage.app",
+      messagingSenderId: "112191382351",
+      appId: "1:112191382351:web:7a230a55c3eb65ef011b3a",
+      measurementId: "G-3YQFYLRHPE"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const tasksRef = db.collection("tareas_kanban");
+
+    const STATUSES = {
+      pendiente: { name: "Pendientes" },
+      desarrollo: { name: "En desarrollo" },
+      revision: { name: "En revisión" },
+      finalizada: { name: "Finalizadas" }
+    };
+
+    const PRIORITIES = {
+      baja: {
+        name: "Baja",
+        cardClass: "border-l-4 border-l-emerald-500",
+        badgeClass: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+        dotClass: "bg-emerald-500"
+      },
+      media: {
+        name: "Media",
+        cardClass: "border-l-4 border-l-amber-500",
+        badgeClass: "bg-amber-100 text-amber-700 border border-amber-200",
+        dotClass: "bg-amber-500"
+      },
+      alta: {
+        name: "Alta",
+        cardClass: "border-l-4 border-l-rose-500",
+        badgeClass: "bg-rose-100 text-rose-700 border border-rose-200",
+        dotClass: "bg-rose-500"
+      }
+    };
+
+    let tasks = [];
+    let editingTaskId = null;
+    let deletingTaskId = null;
+    let unsubscribeTasks = null;
+    let firstSnapshotLoaded = false;
+
+    function serverTimestamp() {
+      return firebase.firestore.FieldValue.serverTimestamp();
+    }
+
+    function normalizeTask(doc) {
+      const data = doc.data() || {};
+      return {
+        id: doc.id,
+        title: data.title || "",
+        description: data.description || "",
+        responsible: data.responsible || "",
+        priority: data.priority || "media",
+        status: data.status || "pendiente",
+        dueDate: data.dueDate || "",
+        createdAt: timestampToIso(data.createdAt) || data.createdAtText || new Date().toISOString(),
+        updatedAt: timestampToIso(data.updatedAt) || data.updatedAtText || ""
+      };
+    }
+
+    function timestampToIso(value) {
+      if (!value) return "";
+      if (typeof value === "string") return value;
+      if (value.toDate) return value.toDate().toISOString();
+      if (value.seconds) return new Date(value.seconds * 1000).toISOString();
+      return "";
+    }
+
+    function escapeHtml(text) {
+      if (text == null) return "";
+      return String(text)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function formatDate(isoDate) {
+      if (!isoDate) return "";
+      const d = new Date(isoDate + "T00:00:00");
+      return d.toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+    }
+
+    function formatDateTime(value) {
+      if (!value) return "";
+      const d = new Date(value);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleString("es-ES");
+    }
+
+    function isOverdue(task) {
+      if (!task.dueDate || task.status === "finalizada") return false;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const due = new Date(task.dueDate + "T00:00:00");
+      return due < today;
+    }
+
+    function getInitials(name) {
+      if (!name) return "?";
+      const parts = name.trim().split(/\s+/);
+      if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+
+    function getAvatarColor(name) {
+      const colors = [
+        "bg-blue-500", "bg-cyan-500", "bg-indigo-500", "bg-sky-500",
+        "bg-violet-500", "bg-emerald-500", "bg-rose-500", "bg-amber-500",
+        "bg-blue-500", "bg-orange-500", "bg-lime-500", "bg-blue-500"
+      ];
+      let hash = 0;
+      for (let i = 0; i < (name || "").length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return colors[Math.abs(hash) % colors.length];
+    }
+
+    function getDateStamp() {
+      const d = new Date();
+      return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+    }
+
+    function showLoading(message) {
+      const overlay = document.getElementById("loading-overlay");
+      const text = document.getElementById("loading-text");
+      if (text) text.textContent = message || "Procesando...";
+      if (overlay) {
+        overlay.classList.remove("hidden");
+        overlay.classList.add("flex");
+      }
+    }
+
+    function hideLoading() {
+      const overlay = document.getElementById("loading-overlay");
+      if (overlay) {
+        overlay.classList.add("hidden");
+        overlay.classList.remove("flex");
+      }
+    }
+
+    function showConnectionAlert(message) {
+      const alert = document.getElementById("connection-alert");
+      if (!alert) return;
+      if (!message) {
+        alert.classList.add("hidden");
+        alert.innerHTML = "";
+        return;
+      }
+      alert.classList.remove("hidden");
+      alert.innerHTML = escapeHtml(message);
+    }
+
+    function subscribeTasks() {
+      showLoading("Cargando tareas desde Firebase...");
+
+      unsubscribeTasks = tasksRef
+        .orderBy("createdAt", "desc")
+        .onSnapshot(function (snapshot) {
+          tasks = snapshot.docs.map(normalizeTask);
+
+          firstSnapshotLoaded = true;
+          hideLoading();
+          showConnectionAlert("");
+          render();
+        }, function (error) {
+          console.error("Error leyendo Firebase:", error);
+          hideLoading();
+
+          let msg = "No se pudieron cargar las tareas desde Firebase.";
+          if (error.code === "permission-denied") {
+            msg = "Permisos insuficientes en Firestore. Revisa las reglas de Firebase.";
+          } else if (error.code === "failed-precondition") {
+            msg = "Firestore necesita un índice para esta consulta. Revisa la consola de Firebase.";
+          }
+
+          showConnectionAlert(msg);
+          showToast(msg, "error");
+          render();
+        });
+    }
+
+    async function createTask(data) {
+      showLoading("Guardando tarea en Firebase...");
+
+      try {
+        await tasksRef.add({
+          title: data.title,
+          description: data.description || "",
+          responsible: data.responsible,
+          priority: data.priority,
+          status: data.status,
+          dueDate: data.dueDate,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          createdAtText: new Date().toISOString(),
+          updatedAtText: new Date().toISOString()
+        });
+
+        closeTaskModal();
+        showToast("Tarea creada y guardada en Firebase", "success");
+      } catch (error) {
+        console.error("Error creando tarea:", error);
+        showToast("Error al guardar en Firebase", "error");
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function updateTask(id, data) {
+      showLoading("Actualizando tarea en Firebase...");
+
+      try {
+        await tasksRef.doc(id).update({
+          title: data.title,
+          description: data.description || "",
+          responsible: data.responsible,
+          priority: data.priority,
+          status: data.status,
+          dueDate: data.dueDate,
+          updatedAt: serverTimestamp(),
+          updatedAtText: new Date().toISOString()
+        });
+
+        closeTaskModal();
+        showToast("Tarea actualizada en Firebase", "success");
+      } catch (error) {
+        console.error("Error actualizando tarea:", error);
+        showToast("Error al actualizar en Firebase", "error");
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function deleteTask(id) {
+      showLoading("Eliminando tarea de Firebase...");
+
+      try {
+        await tasksRef.doc(id).delete();
+        showToast("Tarea eliminada de Firebase", "info");
+      } catch (error) {
+        console.error("Error eliminando tarea:", error);
+        showToast("Error al eliminar en Firebase", "error");
+      } finally {
+        hideLoading();
+      }
+    }
+
+    async function changeStatus(id, newStatus) {
+      const task = tasks.find(function (t) { return t.id === id; });
+      if (!task || task.status === newStatus) return;
+
+      try {
+        await tasksRef.doc(id).update({
+          status: newStatus,
+          updatedAt: serverTimestamp(),
+          updatedAtText: new Date().toISOString()
+        });
+
+        const statusName = STATUSES[newStatus] ? STATUSES[newStatus].name : newStatus;
+        showToast("Tarea movida a " + statusName, "info");
+      } catch (error) {
+        console.error("Error cambiando estado:", error);
+        showToast("No se pudo actualizar el estado en Firebase", "error");
+      }
+    }
+
+    function getFilteredTasks() {
+      const search = document.getElementById("search-input").value.toLowerCase().trim();
+      const statusF = document.getElementById("filter-status").value;
+      const priorityF = document.getElementById("filter-priority").value;
+      const responsible = document.getElementById("filter-responsible").value;
+      const dueDateF = document.getElementById("filter-dueDate").value;
+
+      return tasks.filter(function (task) {
+        if (statusF && task.status !== statusF) return false;
+        if (priorityF && task.priority !== priorityF) return false;
+        if (responsible && task.responsible !== responsible) return false;
+        if (dueDateF && task.dueDate > dueDateF) return false;
+
+        if (search) {
+          const haystack = (task.title + " " + task.description + " " + task.responsible).toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
+
+        return true;
+      });
+    }
+
+    function applyFilters() {
+      renderBoard();
+    }
+
+    function clearFilters() {
+      document.getElementById("search-input").value = "";
+      document.getElementById("filter-status").value = "";
+      document.getElementById("filter-priority").value = "";
+      document.getElementById("filter-responsible").value = "";
+      document.getElementById("filter-dueDate").value = "";
+      renderBoard();
+      showToast("Filtros limpiados", "info");
+    }
+
+    function escapeCsv(val) {
+      const s = String(val == null ? "" : val);
+      if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")) {
+        return '"' + s.replaceAll('"', '""') + '"';
+      }
+      return s;
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      setTimeout(function () {
+        URL.revokeObjectURL(url);
+      }, 200);
+    }
+
+    function exportCSV() {
+      const data = getFilteredTasks();
+
+      if (data.length === 0) {
+        showToast("No hay tareas para exportar", "warning");
+        return;
+      }
+
+      const headers = ["Título", "Descripción", "Responsable", "Prioridad", "Fecha Límite", "Estado", "Fecha de Creación", "Última actualización"];
+      const priorityMap = { baja: "Baja", media: "Media", alta: "Alta" };
+      const statusMap = { pendiente: "Pendiente", desarrollo: "En desarrollo", revision: "En revisión", finalizada: "Finalizada" };
+
+      const rows = data.map(function (t) {
+        return [
+          escapeCsv(t.title),
+          escapeCsv(t.description || ""),
+          escapeCsv(t.responsible),
+          escapeCsv(priorityMap[t.priority] || t.priority),
+          escapeCsv(t.dueDate),
+          escapeCsv(statusMap[t.status] || t.status),
+          escapeCsv(formatDateTime(t.createdAt)),
+          escapeCsv(formatDateTime(t.updatedAt))
+        ].join(",");
+      });
+
+      const csv = "\uFEFF" + [headers.map(escapeCsv).join(","), ...rows].join("\r\n");
+
+      downloadFile(csv, "taskflow-tareas-" + getDateStamp() + ".csv", "text/csv;charset=utf-8;");
+      showToast(data.length + " tareas exportadas a CSV", "success");
+    }
+
+    function exportExcel() {
+      const data = getFilteredTasks();
+
+      if (data.length === 0) {
+        showToast("No hay tareas para exportar", "warning");
+        return;
+      }
+
+      const priorityMap = { baja: "Baja", media: "Media", alta: "Alta" };
+      const statusMap = { pendiente: "Pendiente", desarrollo: "En desarrollo", revision: "En revisión", finalizada: "Finalizada" };
+      const priorityBg = { baja: "#d1fae5", media: "#fef3c7", alta: "#fee2e2" };
+      const statusBg = { pendiente: "#e2e8f0", desarrollo: "#dbeafe", revision: "#ede9fe", finalizada: "#d1fae5" };
+
+      const lines = [];
+      lines.push("<table>");
+      lines.push("<tr><td colspan='8' style='font-size:20px;font-weight:bold;color:#2563eb;'>Reporte de Tareas - NexoTask Firebase</td></tr>");
+      lines.push("<tr><td colspan='8'><strong>Fecha de generación:</strong> " + escapeHtml(new Date().toLocaleString("es-ES")) + "</td></tr>");
+      lines.push("<tr><td colspan='8'><strong>Total exportado:</strong> " + data.length + "</td></tr>");
+      lines.push("<tr>");
+      ["Título", "Descripción", "Responsable", "Prioridad", "Fecha límite", "Estado", "Fecha de creación", "Última actualización"].forEach(function (h) {
+        lines.push("<th style='background:#0f766e;color:white;border:1px solid #0f766e;padding:10px;text-align:left;'>" + h + "</th>");
+      });
+      lines.push("</tr>");
+
+      data.forEach(function (t) {
+        const priorityText = priorityMap[t.priority] || t.priority;
+        const statusText = statusMap[t.status] || t.status;
+        lines.push("<tr>");
+        lines.push("<td style='font-weight:bold;border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(t.title) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(t.description || "") + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(t.responsible) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;text-align:center;font-weight:bold;background:" + (priorityBg[t.priority] || "#fff") + ";'>" + escapeHtml(priorityText) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(t.dueDate) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;text-align:center;font-weight:bold;background:" + (statusBg[t.status] || "#fff") + ";'>" + escapeHtml(statusText) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(formatDateTime(t.createdAt)) + "</td>");
+        lines.push("<td style='border:1px solid #cbd5e1;padding:8px;'>" + escapeHtml(formatDateTime(t.updatedAt)) + "</td>");
+        lines.push("</tr>");
+      });
+
+      lines.push("</table>");
+
+      downloadFile("\uFEFF" + lines.join(""), "taskflow-tareas-" + getDateStamp() + ".xls", "application/vnd.ms-excel;charset=utf-8;");
+      showToast(data.length + " tareas exportadas a Excel", "success");
+    }
+
+    function handleDragStart(event, taskId) {
+      event.dataTransfer.setData("text/plain", taskId);
+      event.dataTransfer.effectAllowed = "move";
+      event.currentTarget.classList.add("dragging");
+    }
+
+    function handleDragEnd(event) {
+      event.currentTarget.classList.remove("dragging");
+    }
+
+    function handleDragOver(event) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      event.currentTarget.classList.add("drag-over");
+    }
+
+    function handleDragLeave(event) {
+      if (event.currentTarget === event.target) {
+        event.currentTarget.classList.remove("drag-over");
+      }
+    }
+
+    function handleDrop(event) {
+      event.preventDefault();
+
+      const dropzone = event.currentTarget;
+      dropzone.classList.remove("drag-over");
+
+      const taskId = event.dataTransfer.getData("text/plain");
+      const newStatus = dropzone.dataset.status;
+
+      if (taskId && newStatus) {
+        changeStatus(taskId, newStatus);
+      }
+    }
+
+    function setTheme(mode, showMessage) {
+      const root = document.documentElement;
+      const isDark = mode === "dark";
+
+      if (isDark) {
+        root.classList.add("dark");
+        document.body.classList.add("dark-body");
+      } else {
+        root.classList.remove("dark");
+        document.body.classList.remove("dark-body");
+      }
+
+      localStorage.setItem(THEME_KEY, isDark ? "dark" : "light");
+
+      const sun = document.getElementById("icon-sun");
+      const moon = document.getElementById("icon-moon");
+
+      if (sun && moon) {
+        sun.classList.toggle("hidden", !isDark);
+        moon.classList.toggle("hidden", isDark);
+      }
+
+      if (showMessage) {
+        showToast(isDark ? "Modo oscuro activado" : "Modo claro activado", "info");
+      }
+    }
+
+    function toggleTheme() {
+      const isDarkNow = document.documentElement.classList.contains("dark");
+      setTheme(isDarkNow ? "light" : "dark", true);
+    }
+
+    function showToast(message, type) {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+
+      const config = {
+        success: { bg: "bg-emerald-600", ring: "ring-emerald-500/30", icon: "M5 13l4 4L19 7" },
+        error:   { bg: "bg-rose-600",    ring: "ring-rose-500/30",    icon: "M6 18L18 6M6 6l12 12" },
+        info:    { bg: "bg-slate-900",  ring: "ring-white/10", icon: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" },
+        warning: { bg: "bg-amber-600",   ring: "ring-amber-500/30",   icon: "M12 9v2m0 4h.01" }
+      };
+
+      const c = config[type] || config.info;
+      const toast = document.createElement("div");
+
+      toast.className = "toast-in pointer-events-auto flex min-w-[280px] items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-2xl ring-1 " + c.bg + " " + c.ring;
+
+      toast.innerHTML =
+        '<svg class="h-5 w-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="' + c.icon + '"></path></svg>' +
+        '<span class="flex-1 text-sm font-bold">' + escapeHtml(message) + '</span>' +
+        '<button onclick="this.parentElement.remove()" class="rounded-lg p-1 text-white/80 transition hover:bg-white/10 hover:text-white"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>';
+
+      container.appendChild(toast);
+
+      setTimeout(function () {
+        toast.classList.add("toast-out");
+        setTimeout(function () { toast.remove(); }, 300);
+      }, 3500);
+    }
+
+    function openTaskModal(taskId) {
+      editingTaskId = taskId || null;
+
+      const modal = document.getElementById("task-modal");
+      const title = document.getElementById("modal-title");
+      const form = document.getElementById("task-form");
+      const saveText = document.getElementById("save-button-text");
+
+      if (taskId) {
+        const task = tasks.find(function (t) { return t.id === taskId; });
+        if (!task) return;
+
+        title.textContent = "Editar tarea";
+        saveText.textContent = "Actualizar tarea";
+
+        document.getElementById("task-id").value = task.id;
+        document.getElementById("task-title").value = task.title;
+        document.getElementById("task-description").value = task.description || "";
+        document.getElementById("task-responsible").value = task.responsible;
+        document.getElementById("task-priority").value = task.priority;
+        document.getElementById("task-status").value = task.status;
+        document.getElementById("task-dueDate").value = task.dueDate;
+      } else {
+        title.textContent = "Nueva tarea";
+        saveText.textContent = "Guardar tarea";
+        form.reset();
+
+        document.getElementById("task-id").value = "";
+        document.getElementById("task-priority").value = "media";
+        document.getElementById("task-status").value = "pendiente";
+
+        const def = new Date();
+        def.setDate(def.getDate() + 7);
+        document.getElementById("task-dueDate").value = def.toISOString().split("T")[0];
+      }
+
+      modal.classList.remove("hidden");
+
+      setTimeout(function () {
+        document.getElementById("task-title").focus();
+      }, 100);
+    }
+
+    function closeTaskModal() {
+      document.getElementById("task-modal").classList.add("hidden");
+      editingTaskId = null;
+    }
+
+    async function saveTask(event) {
+      event.preventDefault();
+
+      const data = {
+        title: document.getElementById("task-title").value.trim(),
+        description: document.getElementById("task-description").value.trim(),
+        responsible: document.getElementById("task-responsible").value.trim(),
+        priority: document.getElementById("task-priority").value,
+        status: document.getElementById("task-status").value,
+        dueDate: document.getElementById("task-dueDate").value
+      };
+
+      if (!data.title) {
+        showToast("El título es obligatorio", "error");
+        document.getElementById("task-title").focus();
+        return;
+      }
+
+      if (!data.responsible) {
+        showToast("El responsable es obligatorio", "error");
+        document.getElementById("task-responsible").focus();
+        return;
+      }
+
+      if (!data.dueDate) {
+        showToast("La fecha límite es obligatoria", "error");
+        document.getElementById("task-dueDate").focus();
+        return;
+      }
+
+      if (editingTaskId) {
+        await updateTask(editingTaskId, data);
+      } else {
+        await createTask(data);
+      }
+    }
+
+    function openDeleteModal(taskId) {
+      deletingTaskId = taskId;
+      document.getElementById("delete-modal").classList.remove("hidden");
+    }
+
+    function closeDeleteModal() {
+      document.getElementById("delete-modal").classList.add("hidden");
+      deletingTaskId = null;
+    }
+
+    async function confirmDelete() {
+      if (deletingTaskId) {
+        const id = deletingTaskId;
+        closeDeleteModal();
+        await deleteTask(id);
+      }
+    }
+
+    function render() {
+      renderMetrics();
+      renderResponsibleFilter();
+      renderBoard();
+    }
+
+    function renderMetrics() {
+      const total = tasks.length;
+      const counts = { pendiente: 0, desarrollo: 0, revision: 0, finalizada: 0 };
+      let overdue = 0;
+
+      tasks.forEach(function (t) {
+        if (counts[t.status] !== undefined) counts[t.status]++;
+        if (isOverdue(t)) overdue++;
+      });
+
+      const metrics = [
+        { label: "Total", value: total, wrap: "bg-blue-50", text: "text-blue-600", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" },
+        { label: "Pendientes", value: counts.pendiente, wrap: "bg-slate-100", text: "text-slate-600", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" },
+        { label: "En desarrollo", value: counts.desarrollo, wrap: "bg-sky-50", text: "text-sky-600", icon: "M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" },
+        { label: "En revisión", value: counts.revision, wrap: "bg-violet-50", text: "text-violet-600", icon: "M15 12a3 3 0 11-6 0 3 3 0 016 0z" },
+        { label: "Finalizadas", value: counts.finalizada, wrap: "bg-emerald-50", text: "text-emerald-600", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
+        { label: "Vencidas", value: overdue, wrap: "bg-rose-50", text: "text-rose-600", icon: "M12 9v2m0 4h.01" }
+      ];
+
+      document.getElementById("metrics").innerHTML = metrics.map(function (m) {
+        return '<div class="rounded-2xl border border-slate-200 bg-white/90 p-4 shadow-sm backdrop-blur transition-all hover:-translate-y-0.5 hover:shadow-md">' +
+          '<div class="mb-3 flex items-center justify-between">' +
+            '<div class="flex h-10 w-10 items-center justify-center rounded-xl ' + m.wrap + '">' +
+              '<svg class="h-5 w-5 ' + m.text + '" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
+                '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="' + m.icon + '"></path>' +
+              '</svg>' +
+            '</div>' +
+          '</div>' +
+          '<p class="text-2xl font-extrabold text-slate-900">' + m.value + '</p>' +
+          '<p class="mt-0.5 text-xs font-semibold text-slate-500">' + m.label + '</p>' +
+        '</div>';
+      }).join("");
+    }
+
+    function renderResponsibleFilter() {
+      const responsibles = [...new Set(tasks.map(function (t) { return t.responsible; }).filter(Boolean))].sort();
+      const select = document.getElementById("filter-responsible");
+      const current = select.value;
+
+      select.innerHTML = '<option value="">Todos</option>' +
+        responsibles.map(function (r) {
+          return '<option value="' + escapeHtml(r) + '"' + (r === current ? " selected" : "") + '>' + escapeHtml(r) + '</option>';
+        }).join("");
+
+      const datalist = document.getElementById("responsible-list");
+      datalist.innerHTML = responsibles.map(function (r) {
+        return '<option value="' + escapeHtml(r) + '">';
+      }).join("");
+    }
+
+    function renderBoard() {
+      const filtered = getFilteredTasks();
+
+      document.getElementById("count-pendiente").textContent = filtered.filter(function (t) { return t.status === "pendiente"; }).length;
+      document.getElementById("count-desarrollo").textContent = filtered.filter(function (t) { return t.status === "desarrollo"; }).length;
+      document.getElementById("count-revision").textContent = filtered.filter(function (t) { return t.status === "revision"; }).length;
+      document.getElementById("count-finalizada").textContent = filtered.filter(function (t) { return t.status === "finalizada"; }).length;
+
+      document.getElementById("filtered-count").textContent = filtered.length;
+      document.getElementById("total-count").textContent = tasks.length;
+
+      ["pendiente", "desarrollo", "revision", "finalizada"].forEach(function (status) {
+        const dropzone = document.querySelector('.kanban-dropzone[data-status="' + status + '"]');
+        const columnTasks = filtered.filter(function (t) { return t.status === status; });
+
+        if (columnTasks.length === 0) {
+          dropzone.innerHTML =
+            '<div class="py-10 text-center text-slate-400">' +
+              '<svg class="mx-auto mb-2 h-10 w-10 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">' +
+                '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5"></path>' +
+              '</svg>' +
+              '<p class="text-sm font-semibold">Sin tareas</p>' +
+            '</div>';
+        } else {
+          dropzone.innerHTML = columnTasks.map(renderTaskCard).join("");
+        }
+      });
+
+      const emptyState = document.getElementById("empty-state");
+      if (firstSnapshotLoaded && tasks.length === 0) {
+        emptyState.classList.remove("hidden");
+      } else {
+        emptyState.classList.add("hidden");
+      }
+    }
+
+    function renderTaskCard(task) {
+      const priority = PRIORITIES[task.priority] || PRIORITIES.media;
+      const overdue = isOverdue(task);
+      const statusList = ["pendiente", "desarrollo", "revision", "finalizada"];
+      const statusIdx = statusList.indexOf(task.status);
+      const prevStatus = statusIdx > 0 ? statusList[statusIdx - 1] : null;
+      const nextStatus = statusIdx < statusList.length - 1 ? statusList[statusIdx + 1] : null;
+
+      let html = "";
+
+      html += '<div class="task-card ' + priority.cardClass + ' rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md" draggable="true" ondragstart="handleDragStart(event, \'' + task.id + '\')" ondragend="handleDragEnd(event)">';
+
+      html += '<div class="mb-2 flex items-start justify-between gap-2">';
+      html += '<h4 class="flex-1 break-words text-sm font-extrabold leading-snug text-slate-900">' + escapeHtml(task.title) + '</h4>';
+      html += '<div class="flex flex-shrink-0 items-center gap-0.5">';
+
+      html += '<button onclick="openTaskModal(\'' + task.id + '\')" title="Editar" class="rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-blue-600">';
+      html += '<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
+      html += '</button>';
+
+      html += '<button onclick="openDeleteModal(\'' + task.id + '\')" title="Eliminar" class="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600">';
+      html += '<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"></path></svg>';
+      html += '</button>';
+
+      html += '</div>';
+      html += '</div>';
+
+      if (task.description) {
+        html += '<p class="line-clamp-2 mb-2.5 break-words text-xs leading-relaxed text-slate-600">' + escapeHtml(task.description) + '</p>';
+      }
+
+      html += '<div class="mb-2.5 flex items-center justify-between gap-2">';
+      html += '<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold ' + priority.badgeClass + '">';
+      html += '<span class="mr-1 h-1.5 w-1.5 rounded-full ' + priority.dotClass + '"></span>' + priority.name;
+      html += '</span>';
+
+      if (overdue) {
+        html += '<span class="inline-flex items-center gap-1 text-[10px] font-extrabold text-rose-600"><span class="overdue-dot"></span> Vencida</span>';
+      }
+
+      html += '</div>';
+
+      html += '<div class="flex items-center justify-between border-t border-slate-100 pt-2.5">';
+      html += '<div class="flex min-w-0 items-center gap-1.5">';
+      html += '<div class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full ' + getAvatarColor(task.responsible) + ' text-[10px] font-extrabold text-white shadow-sm">' + getInitials(task.responsible) + '</div>';
+      html += '<span class="truncate text-xs font-semibold text-slate-600">' + escapeHtml(task.responsible) + '</span>';
+      html += '</div>';
+
+      html += '<div class="flex flex-shrink-0 items-center gap-1 text-xs ' + (overdue ? "font-extrabold text-rose-600" : "font-semibold text-slate-500") + '">';
+      html += '<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>';
+      html += formatDate(task.dueDate);
+      html += '</div>';
+      html += '</div>';
+
+      html += '<div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2">';
+
+      if (prevStatus) {
+        html += '<button onclick="changeStatus(\'' + task.id + '\', \'' + prevStatus + '\')" title="Mover a ' + STATUSES[prevStatus].name + '" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-blue-700">';
+        html += '<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>';
+        html += STATUSES[prevStatus].name;
+        html += '</button>';
+      } else {
+        html += '<span></span>';
+      }
+
+      if (nextStatus) {
+        html += '<button onclick="changeStatus(\'' + task.id + '\', \'' + nextStatus + '\')" title="Mover a ' + STATUSES[nextStatus].name + '" class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-blue-700">';
+        html += STATUSES[nextStatus].name;
+        html += '<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>';
+        html += '</button>';
+      } else {
+        html += '<span></span>';
+      }
+
+      html += '</div>';
+      html += '</div>';
+
+      return html;
+    }
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        closeTaskModal();
+        closeDeleteModal();
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        document.getElementById("search-input").focus();
+      }
+    });
+
+    window.addEventListener("beforeunload", function () {
+      if (unsubscribeTasks) unsubscribeTasks();
+    });
+
+    function init() {
+      subscribeTasks();
+      render();
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  </script>
+</body>
+</html>
